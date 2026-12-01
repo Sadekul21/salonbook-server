@@ -22,6 +22,10 @@ export async function verifyToken(req, res, next) {
   if (!user) {
     return res.status(401).send({ message: 'Unauthorized: user not found' })
   }
+  
+  if (user.isBlocked) {
+    return res.status(403).send({ message: 'Your account has been blocked', blocked: true })
+  }
 
   req.user = {
     id: user._id.toString(),
