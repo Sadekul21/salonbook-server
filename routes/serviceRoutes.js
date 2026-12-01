@@ -1,6 +1,7 @@
 import express from 'express'
 import { ObjectId } from 'mongodb'
 import { getCollection } from '../db.js'
+import { verifyToken } from '../middleware/verifyToken.js'
 
 const router = express.Router()
 
@@ -36,8 +37,8 @@ router.get('/', async (req, res) => {
   res.send(services)
 })
 
-// GET /services/:id
-router.get('/:id', async (req, res) => {
+// GET /services/:id — the details page is protected, so a token is required
+router.get('/:id', verifyToken, async (req, res) => {
   const { id } = req.params
 
   if (!ObjectId.isValid(id)) {
@@ -46,7 +47,8 @@ router.get('/:id', async (req, res) => {
 
   const service = await getCollection('services').findOne({ _id: new ObjectId(id) })
 
-  if (!service) {
+    // inactive services are hidden from everyone except the admin
+  if (!service || (service.status !== 'active' && req.user.role !== 'admin')) {
     return res.status(404).send({ message: 'Service not found' })
   }
 
