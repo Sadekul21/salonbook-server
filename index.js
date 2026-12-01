@@ -3,6 +3,7 @@ import express from 'express'
 import cors from 'cors'
 import { connectDB } from './db.js'
 import serviceRoutes from './routes/serviceRoutes.js'
+import userRoutes from './routes/userRoutes.js'
 
 const app = express()
 const port = process.env.PORT || 5000
@@ -39,6 +40,7 @@ app.get('/health', (req, res) => {
   res.send({ message: 'Server and database are working' })
 })
   app.use('/services', serviceRoutes)
+  app.use('/users', userRoutes)
 // unknown routes
 app.use((req, res) => {
   res.status(404).send({ message: 'Route not found' })
