@@ -105,5 +105,109 @@ router.post('/', verifyToken, verifyCustomer, async (req, res) => {
   const result = await appointmentsCollection.insertOne(appointment)
   res.status(201).send({ message: 'Appointment request sent', insertedId: result.insertedId })
 })
+const withService = [
+  {
+    $lookup: {
+      from: 'services',
+      localField: 'serviceId',
+      foreignField: '_id',
+      as: 'service',
+    },
+  },
+  { $unwind: { path: '$service', preserveNullAndEmptyArrays: true } },
+  {
+    $project: {
+      appointmentDate: 1,
+      timeSlot: 1,
+      message: 1,
+      servicePrice: 1,
+      paymentStatus: 1,
+      status: 1,
+      createdAt: 1,
+      serviceId: 1,
+      serviceName: { $ifNull: ['$service.serviceName', 'Service removed'] },
+      serviceImage: { $ifNull: ['$service.image', '/images/logo.png'] },
+      category: { $ifNull: ['$service.category', '-'] },
+      duration: '$service.duration',
+    },
+  },
+]
+
+router.get('/my', verifyToken, verifyCustomer, async (req, res) => {
+  const appointments = await getCollection('appointments')
+    .aggregate([
+      { $match: { customerId: new ObjectId(req.user.id) } },
+      { $sort: { createdAt: -1 } },
+      ...withService,
+    ])
+    .toArray()
+
+  res.send(appointments)
+})
+
+router.get('/my/stats', verifyToken, verifyCustomer, async (req, res) => {
+  const counts = await getCollection('appointments')
+    .aggregate([
+      { $match: { customerId: new ObjectId(req.user.id) } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ])
+    .toArray()
+
+  const stats = { total: 0, pending: 0, confirmed: 0, cancelled: 0 }
+  counts.forEach((item) => {
+    stats[item._id] = item.count
+    stats.total += item.count
+  })
+
+  res.send(stats)
+})
+
+router.get('/my/:id', verifyToken, verifyCustomer, async (req, res) => {
+  const { id } = req.params
+
+  if (!ObjectId.isValid(id)) {
+    return res.status(400).send({ message: 'Invalid appointment id' })
+  }
+
+  const [appointment] = await getCollection('appointments')
+    .aggregate([
+      { $match: { _id: new ObjectId(id), customerId: new ObjectId(req.user.id) } },
+      ...withService,
+    ])
+    .toArray()
+
+  if (!appointment) {
+    return res.status(404).send({ message: 'Appointment not found' })
+  }
+
+  res.send(appointment)
+})
+
+router.patch('/my/:id/cancel', verifyToken, verifyCustomer, async (req, res) => {
+  const { id } = req.params
+
+  if (!ObjectId.isValid(id)) {
+    return res.status(400).send({ message: 'Invalid appointment id' })
+  }
+
+  const appointmentsCollection = getCollection('appointments')
+  const filter = { _id: new ObjectId(id), customerId: new ObjectId(req.user.id) }
+  const appointment = await appointmentsCollection.findOne(filter)
+
+  if (!appointment) {
+    return res.status(404).send({ message: 'Appointment not found' })
+  }
+
+  if (appointment.status !== 'pending') {
+    return res.status(400).send({ message: `A ${appointment.status} appointment can't be cancelled` })
+  }
+
+  await appointmentsCollection.updateOne(
+    { ...filter, status: 'pending' },
+    { $set: { status: 'cancelled', updatedAt: new Date() } },
+  )
+
+  res.send({ message: 'Appointment cancelled' })
+})
 
 export default router
