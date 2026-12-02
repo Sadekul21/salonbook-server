@@ -10,7 +10,7 @@ The server handles services, appointment requests, customer profiles, admin mana
 
 🔗 **Live Website:** https://salonbook-alpha.vercel.app
 
-🔗 **Live API:** https://salonbook-server-wine.vercel.app
+🔗 **Live API:** https://salonbook-server-wine.vercel.app — shows a status message. Try [`/services`](https://salonbook-server-wine.vercel.app/services) to see live data.
 
 🔗 **Client Repository:** https://github.com/Sadekul21/salonbook
 
