@@ -219,5 +219,89 @@ router.patch('/appointments/:id/confirm', (req, res) =>
 router.patch('/appointments/:id/cancel', (req, res) =>
   updateAppointmentStatus(req, res, ['pending', 'confirmed'], 'cancelled'),
 )
+router.get('/users', async (req, res) => {
+  const users = await getCollection('users')
+    .aggregate([
+      { $match: { role: { $ne: 'admin' } } },
+      { $sort: { createdAt: -1 } },
+      { $lookup: { from: 'appointments', localField: '_id', foreignField: 'customerId', as: 'appointments' } },
+      { $lookup: { from: 'transactions', localField: '_id', foreignField: 'customerId', as: 'transactions' } },
+      {
+        $project: {
+          name: 1,
+          email: 1,
+          phone: 1,
+          image: 1,
+          role: 1,
+          isBlocked: 1,
+          createdAt: 1,
+          appointmentCount: { $size: '$appointments' },
+          totalPaid: {
+            $sum: {
+              $map: {
+                input: { $filter: { input: '$transactions', cond: { $eq: ['$$this.status', 'paid'] } } },
+                in: '$$this.amount',
+              },
+            },
+          },
+        },
+      },
+    ])
+    .toArray()
+
+  res.send(users)
+})
+
+router.patch('/users/:id/block', async (req, res) => {
+  const { isBlocked } = req.body
+
+  if (!ObjectId.isValid(req.params.id) || typeof isBlocked !== 'boolean') {
+    return res.status(400).send({ message: 'Invalid request' })
+  }
+
+  const users = getCollection('users')
+  const user = await users.findOne({ _id: new ObjectId(req.params.id) })
+
+  if (!user) {
+    return res.status(404).send({ message: 'User not found' })
+  }
+
+  if (user.role === 'admin') {
+    return res.status(400).send({ message: 'Admin accounts cannot be blocked' })
+  }
+
+  await users.updateOne({ _id: user._id }, { $set: { isBlocked, updatedAt: new Date() } })
+  res.send({ message: isBlocked ? `${user.name} has been blocked` : `${user.name} has been unblocked` })
+})
+
+router.get('/transactions', async (req, res) => {
+  const transactions = await getCollection('transactions')
+    .aggregate([
+      { $sort: { createdAt: -1 } },
+      { $lookup: { from: 'users', localField: 'customerId', foreignField: '_id', as: 'customer' } },
+      { $lookup: { from: 'appointments', localField: 'appointmentId', foreignField: '_id', as: 'appointment' } },
+      { $unwind: { path: '$customer', preserveNullAndEmptyArrays: true } },
+      { $unwind: { path: '$appointment', preserveNullAndEmptyArrays: true } },
+      { $lookup: { from: 'services', localField: 'appointment.serviceId', foreignField: '_id', as: 'service' } },
+      { $unwind: { path: '$service', preserveNullAndEmptyArrays: true } },
+      {
+        $project: {
+          amount: 1,
+          currency: 1,
+          stripeSessionId: 1,
+          status: 1,
+          createdAt: 1,
+          customerName: { $ifNull: ['$customer.name', 'Deleted user'] },
+          customerEmail: '$customer.email',
+          serviceName: { $ifNull: ['$service.serviceName', 'Service removed'] },
+          appointmentDate: '$appointment.appointmentDate',
+          timeSlot: '$appointment.timeSlot',
+        },
+      },
+    ])
+    .toArray()
+
+  res.send(transactions)
+})
 
 export default router
