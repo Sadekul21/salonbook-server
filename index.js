@@ -7,6 +7,7 @@ import userRoutes from './routes/userRoutes.js'
 import appointmentRoutes from './routes/appointmentRoutes.js'
 import paymentRoutes from './routes/paymentRoutes.js'
 import webhookRoutes from './routes/webhookRoutes.js'
+import adminRoutes from './routes/adminRoutes.js'
 
 const app = express()
 const port = process.env.PORT || 5000
@@ -49,6 +50,7 @@ app.use('/services', serviceRoutes)
 app.use('/users', userRoutes)
 app.use('/appointments', appointmentRoutes)
 app.use('/payments', paymentRoutes)
+app.use('/admin', adminRoutes)
 
 app.use((req, res) => {
   res.status(404).send({ message: 'Route not found' })
