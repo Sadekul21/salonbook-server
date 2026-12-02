@@ -151,5 +151,73 @@ router.delete('/services/:id', async (req, res) => {
   }
   res.send({ message: 'Service deleted' })
 })
+const appointmentDetails = [
+  { $lookup: { from: 'services', localField: 'serviceId', foreignField: '_id', as: 'service' } },
+  { $lookup: { from: 'users', localField: 'customerId', foreignField: '_id', as: 'customer' } },
+  { $unwind: { path: '$service', preserveNullAndEmptyArrays: true } },
+  { $unwind: { path: '$customer', preserveNullAndEmptyArrays: true } },
+  {
+    $project: {
+      appointmentDate: 1,
+      timeSlot: 1,
+      message: 1,
+      servicePrice: 1,
+      paymentStatus: 1,
+      status: 1,
+      createdAt: 1,
+      serviceName: { $ifNull: ['$service.serviceName', 'Service removed'] },
+      serviceImage: { $ifNull: ['$service.image', '/images/logo.png'] },
+      category: { $ifNull: ['$service.category', '-'] },
+      duration: '$service.duration',
+      customerName: { $ifNull: ['$customer.name', 'Deleted user'] },
+      customerEmail: '$customer.email',
+      customerPhone: '$customer.phone',
+      customerImage: '$customer.image',
+    },
+  },
+]
+
+router.get('/appointments', async (req, res) => {
+  const { status } = req.query
+  const match = ['pending', 'confirmed', 'cancelled'].includes(status) ? { status } : {}
+
+  const appointments = await getCollection('appointments')
+    .aggregate([{ $match: match }, { $sort: { createdAt: -1 } }, ...appointmentDetails])
+    .toArray()
+
+  res.send(appointments)
+})
+
+const updateAppointmentStatus = async (req, res, allowedFrom, newStatus) => {
+  if (!ObjectId.isValid(req.params.id)) {
+    return res.status(400).send({ message: 'Invalid appointment id' })
+  }
+
+  const appointments = getCollection('appointments')
+  const appointment = await appointments.findOne({ _id: new ObjectId(req.params.id) })
+
+  if (!appointment) {
+    return res.status(404).send({ message: 'Appointment not found' })
+  }
+
+  if (!allowedFrom.includes(appointment.status)) {
+    return res.status(400).send({ message: `A ${appointment.status} appointment can't be ${newStatus}` })
+  }
+
+  await appointments.updateOne(
+    { _id: appointment._id, status: { $in: allowedFrom } },
+    { $set: { status: newStatus, updatedAt: new Date() } },
+  )
+
+  res.send({ message: `Appointment ${newStatus}` })
+}
+
+router.patch('/appointments/:id/confirm', (req, res) =>
+  updateAppointmentStatus(req, res, ['pending'], 'confirmed'),
+)
+
+router.patch('/appointments/:id/cancel', (req, res) =>
+  updateAppointmentStatus(req, res, ['pending', 'confirmed'], 'cancelled'),
+)
 
 export default router
